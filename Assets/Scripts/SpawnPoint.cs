@@ -4,65 +4,127 @@ using System.Collections;
 public class SpawnPoint : MonoBehaviour
 {
     [Header("Referanslar")]
-    [SerializeField] private GameObject shipObject;       // Sahnedeki Gemi objesi
-    [SerializeField] private CameraController camControl;  // Kamera scripti
-    [SerializeField] private Animator spawnAnimator;      // Gemi/Liman animatörü
+    [SerializeField] private GameObject shipObject;
+    [SerializeField] private CameraController camControl;
+    [SerializeField] private Animator spawnAnimator;
 
     [Header("Ayarlar")]
-    [SerializeField] private float waitTime = 1f;             // Animasyonun bitiþ süresi
-    [SerializeField] private float shipCamOffset = -65f;        // Gemideyken kamera uzaklýðý
-
+    [SerializeField] private float waitTime = 1f;
     [SerializeField] private GameObject timer;
 
-    private bool isPlayerInside = false;
-    private GameObject playerRef;
+    [Header("Noktalar")]
+    [SerializeField] private Transform disembarkPoint;
+
+    // STATÝK DEÐÝÞKENLER
+    private static GameObject globalPlayerRef;
+    private static bool globalIsPlayerOnShip = false;
+
+    // Bu deðiþken SADECE bu liman objesinin içindeysek true olur
+    private bool isObjectInside = false;
 
     private void Update()
     {
-        if (isPlayerInside && Input.GetKeyDown(KeyCode.F))
+        // Sadece isObjectInside TRUE ise F tuþu çalýþýr
+        if (isObjectInside && Input.GetKeyDown(KeyCode.F))
         {
-            StartCoroutine(BoardingProcess());
+            if (globalIsPlayerOnShip)
+            {
+                DisembarkFromShip();
+            }
+            else
+            {
+                if (globalPlayerRef == null) return;
+                StartCoroutine(BoardingProcess());
+            }
         }
+
+        // GÜVENLÝK ÖNLEMÝ: Eðer gemiyle gidiyorsan ve hiçbir liman tetikleyicisi 
+        // çalýþmýyorsa isObjectInside'ý bir sonraki karede kapatmasý için 
+        // her kare sonunda false'a çekebiliriz (veya Exit'i güçlendirebiliriz).
     }
 
     private IEnumerator BoardingProcess()
     {
+        // Binme baþladýðýnda buradaki 'içeride olma' durumunu zorla kapatýyoruz 
+        // ki gemi hareket etmeden önce F'e basýlýrsa tekrar inmesin.
+        isObjectInside = false;
+
         if (spawnAnimator != null)
             spawnAnimator.SetTrigger("Spawn");
 
         yield return new WaitForSeconds(waitTime);
 
-        playerRef.SetActive(false);
-        shipObject.SetActive(true);
-        
-        ShipController shipScript = shipObject.GetComponent<ShipController>();
-        if (shipScript != null) shipScript.enabled = true;
-        timer.SetActive(false);
+        if (globalPlayerRef != null)
+        {
+            globalPlayerRef.SetActive(false);
+            globalIsPlayerOnShip = true;
+        }
 
-        // GEMÝYE GEÇÝÞ AYARLARI:
-        // -60: Arka mesafe, 60: Yükseklik, 50: Kameranýn aþaðý bakýþ açýsý (X rotation)
-        // SpawnPoint.cs içindeki BoardingProcess Coroutine'i içinde:
+        shipObject.SetActive(true);
+        ShipController2 shipScript = shipObject.GetComponent<ShipController2>();
+        if (shipScript != null) shipScript.enabled = true;
+
+        if (timer != null) timer.SetActive(false);
+
         if (camControl != null)
         {
-            // Son parametre 'true' -> Gemi için rotasyonlu takip baþlar
-            camControl.ChangeTarget(shipObject.transform, -100f, 100f, 30f, true);
+            camControl.ChangeTarget(shipObject.transform, -40f, 40f, 30f, true);
         }
+
+        Debug.Log("Gemiye binildi. Artýk denizin ortasýnda inemezsin.");
+    }
+
+    private void DisembarkFromShip()
+    {
+        if (globalPlayerRef == null) return;
+
+        // Gemiyi durdur
+        ShipController2 shipScript = shipObject.GetComponent<ShipController2>();
+        if (shipScript != null) shipScript.enabled = false;
+
+        Rigidbody shipRb = shipObject.GetComponent<Rigidbody>();
+        if (shipRb != null)
+        {
+            shipRb.linearVelocity = Vector3.zero;
+            shipRb.angularVelocity = Vector3.zero;
+        }
+
+        // Karakteri bu limanýn iniþ noktasýna taþý ve aç
+        globalPlayerRef.transform.position = disembarkPoint.position;
+        globalPlayerRef.SetActive(true);
+
+        if (camControl != null)
+        {
+            camControl.ChangeTarget(globalPlayerRef.transform, -15f, 30f, 50f, false);
+        }
+
+        if (timer != null) timer.SetActive(true);
+
+        globalIsPlayerOnShip = false;
+
+        // Ýndikten sonra liman alanýnda olduðumuz için isObjectInside tekrar kontrol edilecek
+        Debug.Log("Liman alanýna inildi: " + gameObject.name);
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
+        // Temas olduðu sürece her karede bu deðiþkeni true tutar
+        if (other.CompareTag("Player") || other.gameObject == shipObject)
         {
-            isPlayerInside = true;
-            playerRef = other.gameObject;
+            isObjectInside = true;
+
+            if (other.CompareTag("Player") && globalPlayerRef == null)
+                globalPlayerRef = other.gameObject;
         }
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (other.CompareTag("Player"))
+        // Alandan uzaklaþtýðýn AN kesinlikle false yap
+        if (other.CompareTag("Player") || other.gameObject == shipObject)
         {
-            isPlayerInside = false;
+            isObjectInside = false;
+            Debug.Log(gameObject.name + " alanýndan çýkýldý. F tuþu pasif.");
         }
     }
 }

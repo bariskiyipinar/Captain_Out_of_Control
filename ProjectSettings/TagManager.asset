@@ -6,6 +6,13 @@ TagManager:
   tags:
   - Ground
   - SpawnPoint
+  - Collect
+  - Apple
+  - Meat
+  - Enemy
+  - Chest
+  - Ocean
+  - Destroy
   layers:
   - Default
   - TransparentFX
@@ -15,9 +22,9 @@ TagManager:
   - UI
   - Ground
   - Ship
-  - 
-  - 
-  - 
+  - Ocean
+  - Trees
+  - Clouds
   - 
   - 
   - 

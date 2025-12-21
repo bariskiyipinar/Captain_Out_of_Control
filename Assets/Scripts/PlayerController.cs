@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour
@@ -14,7 +15,7 @@ public class PlayerController : MonoBehaviour
     private bool isWalking = false;
 
     [Header("Raycast Ground Check")]
-    [SerializeField] private float rayDistance = 1.1f; // Karakterin merkezinden yere olan mesafe (Boyuna göre ayarla)
+    [SerializeField] private float rayDistance = 1.1f; 
     [SerializeField] private LayerMask groundLayer;
     private bool isGrounded;
 
@@ -22,9 +23,13 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Animator timerAnimator;
     [SerializeField] private string timerStateName = "TimerAnimation";
     private bool isInReverseMode = false;
-    private int lastCompletedLoop = 0; // Kaçıncı döngünün bittiğini takip eder
+    private int lastCompletedLoop = 0; 
 
     private AnimationController _animationController;
+
+    [Header("ChestCounts")]
+    [SerializeField] private TextMeshProUGUI ChestText;
+    public int ChestCount = 0;
 
     private void Start()
     {
@@ -33,6 +38,8 @@ public class PlayerController : MonoBehaviour
         targetDirection = transform.rotation;
 
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+
+        ChestText.text=ChestCount.ToString();
     }
 
     private void Update()
@@ -42,15 +49,14 @@ public class PlayerController : MonoBehaviour
         CheckGroundedRaycast();
         HandleMovement();
         HandleJumping();
-        HandleTimerToggle(); // Modu değiştiren yeni mantık
+        HandleTimerToggle(); 
         HandleCombat();
-        HandleInteraction();
+    
     }
 
     private void CheckGroundedRaycast()
     {
-        // Karakterin ayaklarının altını Raycast ile kontrol eder
-        // Işını 0.1 birim yukarıdan başlatıyoruz ki zeminle iç içe geçince hata vermesin
+   
         isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, rayDistance, groundLayer);
     }
 
@@ -88,7 +94,7 @@ public class PlayerController : MonoBehaviour
 
     private void HandleJumping()
     {
-        // Q'ya basıldığında ve Raycast yere değiyorsa (Gizmo yeşilse)
+        
         if (Input.GetKeyDown(KeyCode.Q) && isGrounded)
         {
             isWalking = false;
@@ -106,36 +112,122 @@ public class PlayerController : MonoBehaviour
 
         if (stateInfo.IsName(timerStateName))
         {
-            // normalizedTime'ın tam sayı kısmı kaçıncı döngünün bittiğini söyler
-            // Örn: 1.0 olunca 1 döngü bitti, 2.0 olunca 2 döngü bitti.
+      
             int currentLoop = Mathf.FloorToInt(stateInfo.normalizedTime);
 
             if (currentLoop > lastCompletedLoop)
             {
                 lastCompletedLoop = currentLoop;
-                isInReverseMode = !isInReverseMode; // DURUMU TERSİNE ÇEVİR (Toggle)
+                isInReverseMode = !isInReverseMode; 
 
                 Debug.Log(isInReverseMode ? "<color=red>MOD: TERS</color>" : "<color=green>MOD: NORMAL</color>");
             }
         }
     }
 
+    
     private void HandleCombat()
     {
         if (Input.GetMouseButtonDown(0) && !isAttacking)
         {
             isAttacking = true;
             _animationController.SetAnimationState(AnimationState.Throw);
+
+           
+            RaycastHit hit;
+            if (Physics.Raycast(transform.position + Vector3.up, transform.forward, out hit, 4f))
+            {
+                if (hit.collider.CompareTag("Enemy"))
+                {
+                    Enemy enemyScript = hit.collider.GetComponent<Enemy>();
+                    if (enemyScript != null)
+                    {
+                        enemyScript.TakeDamage(25f); 
+                    }
+                }
+            }
             Invoke(nameof(ResetAttack), 0.8f);
         }
     }
 
-    private void HandleInteraction()
-    {
-        if (Input.GetKeyDown(KeyCode.E))
-            _animationController.SetAnimationState(AnimationState.PickUp);
-    }
+  
 
+    private void OnTriggerEnter(Collider other)
+    {
+       
+        if (other.gameObject.CompareTag("Apple"))
+        {
+            // 1. Can scriptini al
+            HealthController health = GetComponent<HealthController>();
+
+            if (health != null)
+            {
+                // 2. Canı artır
+                health.Heal(10f);
+
+                // 3. (Opsiyonel) Yerden alma animasyonunu oynat
+                if (_animationController != null)
+                    _animationController.SetAnimationState(AnimationState.PickUp);
+            }
+
+            // 4. Elma objesini yok et (Eğer tetikleyici child ise parent'ı yok etmek daha mantıklı olabilir)
+            // Eğer tag child objesindeyse, tüm elma grubunu yok etmek için:
+            if (other.transform.parent != null && other.transform.parent.CompareTag("Apple"))
+                Destroy(other.transform.parent.gameObject);
+            else
+                Destroy(other.gameObject);
+
+            Debug.Log("Elma yendi!");
+        }
+
+
+        if (other.gameObject.CompareTag("Meat"))
+        {
+            // 1. Can scriptini al
+            HealthController health = GetComponent<HealthController>();
+
+            if (health != null)
+            {
+                // 2. Canı artır
+                health.Heal(20f);
+
+                // 3. (Opsiyonel) Yerden alma animasyonunu oynat
+                if (_animationController != null)
+                    _animationController.SetAnimationState(AnimationState.PickUp);
+            }
+
+            // 4. Elma objesini yok et (Eğer tetikleyici child ise parent'ı yok etmek daha mantıklı olabilir)
+            // Eğer tag child objesindeyse, tüm elma grubunu yok etmek için:
+            if (other.transform.parent != null && other.transform.parent.CompareTag("Meat"))
+                Destroy(other.transform.parent.gameObject);
+            else
+                Destroy(other.gameObject);
+
+            Debug.Log("Et yendi!");
+        }
+
+        if (other.gameObject.CompareTag("Chest"))
+        {
+            if (ChestText != null)
+            {
+                    
+                if (_animationController != null)
+                    _animationController.SetAnimationState(AnimationState.PickUp);
+
+                ChestCount++;
+                ChestText.text = ChestCount.ToString();
+                
+            }
+
+          
+            if (other.transform.CompareTag("Chest"))
+                Destroy(other.transform.gameObject);
+            else
+                Destroy(other.gameObject);
+
+            Debug.Log("Chest Alındı");
+        }
+    }
     private void ResetAttack() => isAttacking = false;
 
     // Raycast'i görselleştirme (Editörde görmeni sağlar)
